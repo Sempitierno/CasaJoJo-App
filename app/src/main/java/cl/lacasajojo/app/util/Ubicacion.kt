@@ -14,6 +14,10 @@ object Ubicacion {
      * Enlace de Google Maps del local. Al abrirlo, Android lo entrega a la app Google Maps si está instalada
      * (con ruta y botón "Cómo llegar") o al navegador si no. Para cambiar la dirección, basta con reemplazar este enlace.
      */
+    /** Coordenadas del local (Viña del Mar), usadas para consultar el clima en la API externa Open-Meteo. */
+    const val LATITUD = -33.0245
+    const val LONGITUD = -71.5518
+
     const val ENLACE_MAPS = "https://maps.app.goo.gl/pG9MwqQjdEjMgzkNA"
 
     /** El botón de ubicación aparece en el detalle del pedido desde que se empieza a preparar hasta que está listo. */

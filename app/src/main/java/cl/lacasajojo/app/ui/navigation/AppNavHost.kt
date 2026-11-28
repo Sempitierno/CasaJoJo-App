@@ -33,6 +33,7 @@ import cl.lacasajojo.app.viewmodel.AdminMenuViewModel
 import cl.lacasajojo.app.viewmodel.AdminPedidosViewModel
 import cl.lacasajojo.app.viewmodel.AdminUsuariosViewModel
 import cl.lacasajojo.app.viewmodel.ClienteHomeViewModel
+import cl.lacasajojo.app.viewmodel.ClimaViewModel
 import cl.lacasajojo.app.viewmodel.ClienteMenuViewModel
 import cl.lacasajojo.app.viewmodel.DetallePedidoViewModel
 import cl.lacasajojo.app.viewmodel.EstadoSesion
@@ -248,11 +249,15 @@ fun AppNavHost(container: AppContainer) {
                     )
                 }
             )
+            val climaVm: ClimaViewModel = viewModel(
+                factory = factoryOf { ClimaViewModel(container.climaRepository) }
+            )
             ClienteHomeScreen(
                 nombre = (estadoSesion as? EstadoSesion.Activa)?.usuario?.nombreCompleto.orEmpty(),
                 fotoPerfil = (estadoSesion as? EstadoSesion.Activa)?.usuario?.fotoPerfil,
                 onFotoPerfil = sesionVm::guardarFotoPerfil,
                 viewModel = vm,
+                climaViewModel = climaVm,
                 onMenu = { navController.navigate(Rutas.CLIENTE_MENU) },
                 onNuevoPedido = { navController.navigate(Rutas.CLIENTE_NUEVO_PEDIDO) },
                 onHistorial = { navController.navigate(Rutas.CLIENTE_HISTORIAL) },

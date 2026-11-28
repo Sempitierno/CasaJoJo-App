@@ -14,3 +14,7 @@ app/build/
 *.jks
 
 .kotlin/
+
+# Excepciones pedidas por la rúbrica: el .jks de la app y el APK firmado van en el repositorio.
+!keystore/casajojo-release.jks
+!apk/*.apk

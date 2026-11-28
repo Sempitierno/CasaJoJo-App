@@ -4,6 +4,8 @@ import android.content.Context
 import cl.lacasajojo.app.data.database.AppDatabase
 import cl.lacasajojo.app.data.remote.CasaJoJoApi
 import cl.lacasajojo.app.data.remote.RetrofitClient
+import cl.lacasajojo.app.data.remote.externa.ClimaRetrofit
+import cl.lacasajojo.app.data.repository.ClimaRepository
 import cl.lacasajojo.app.data.repository.AuthRepository
 import cl.lacasajojo.app.data.repository.MenuRepository
 import cl.lacasajojo.app.data.repository.PedidoRepository
@@ -48,4 +50,7 @@ class AppContainer(contexto: Context) {
     val usuarioRepository: UsuarioRepository by lazy {
         UsuarioRepository(dao = database.usuarioDao(), api = api)
     }
+
+    /** API externa (Open-Meteo): instancia de Retrofit separada, sin token. */
+    val climaRepository: ClimaRepository by lazy { ClimaRepository(ClimaRetrofit.crearApi()) }
 }

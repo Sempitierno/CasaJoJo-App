@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,11 +37,13 @@ import androidx.core.content.ContextCompat
 import cl.lacasajojo.app.ui.components.DialogoConfirmacion
 import cl.lacasajojo.app.ui.components.PantallaBase
 import cl.lacasajojo.app.ui.components.TarjetaAccion
+import cl.lacasajojo.app.ui.components.TarjetaClima
 import cl.lacasajojo.app.ui.components.TarjetaPerfil
 import cl.lacasajojo.app.ui.components.TarjetaUbicacion
 import cl.lacasajojo.app.ui.components.rememberAbrirMapas
 import cl.lacasajojo.app.ui.components.rememberSelectorFoto
 import cl.lacasajojo.app.viewmodel.ClienteHomeViewModel
+import cl.lacasajojo.app.viewmodel.ClimaViewModel
 
 /**
  * Panel principal del cliente. Al abrirlo (Android 13+) solicita el permiso para mostrar
@@ -53,6 +56,7 @@ fun ClienteHomeScreen(
     fotoPerfil: String?,
     onFotoPerfil: (String) -> Unit,
     viewModel: ClienteHomeViewModel,
+    climaViewModel: ClimaViewModel,
     onMenu: () -> Unit,
     onNuevoPedido: () -> Unit,
     onHistorial: () -> Unit,
@@ -60,6 +64,7 @@ fun ClienteHomeScreen(
     onCerrarSesion: () -> Unit
 ) {
     val contexto = LocalContext.current
+    val clima by climaViewModel.ui.collectAsStateWithLifecycle()
     var permisoSolicitado by rememberSaveable { mutableStateOf(false) }
     var confirmarSalida by rememberSaveable { mutableStateOf(false) }
 
@@ -139,6 +144,7 @@ fun ClienteHomeScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
+            TarjetaClima(estado = clima, onReintentar = climaViewModel::cargar)
             TarjetaUbicacion(onVerMapa = abrirMapas)
             TarjetaAccion(
                 titulo = "Ver menú del día",

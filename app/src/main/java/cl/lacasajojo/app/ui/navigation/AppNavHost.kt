@@ -153,7 +153,7 @@ fun AppNavHost(container: AppContainer) {
         composable(Rutas.ADMIN_USUARIOS) {
             val vm: AdminUsuariosViewModel = viewModel(
                 factory = factoryOf {
-                    AdminUsuariosViewModel(container.database.usuarioDao(), container.authRepository)
+                    AdminUsuariosViewModel(container.usuarioRepository, container.authRepository)
                 }
             )
             AdminUsuariosScreen(

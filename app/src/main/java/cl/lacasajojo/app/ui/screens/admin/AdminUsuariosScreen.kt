@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cl.lacasajojo.app.data.entity.Rol
 import cl.lacasajojo.app.data.entity.UsuarioEntity
+import cl.lacasajojo.app.ui.components.MensajeError
 import cl.lacasajojo.app.ui.components.PantallaBase
 import cl.lacasajojo.app.ui.components.PantallaCargando
 import cl.lacasajojo.app.ui.components.TarjetaJoJo
@@ -56,6 +57,17 @@ fun AdminUsuariosScreen(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                ui.error?.let { mensaje ->
+                    item(key = "error") {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            MensajeError(texto = mensaje)
+                            TextButton(onClick = {
+                                viewModel.descartarError()
+                                viewModel.cargar()
+                            }) { Text(text = "Reintentar") }
+                        }
+                    }
+                }
                 items(ui.usuarios, key = { it.id }) { usuario ->
                     val esPropio = usuario.id == ui.usuarioActualId
                     TarjetaJoJo(modifier = Modifier.fillMaxWidth()) {

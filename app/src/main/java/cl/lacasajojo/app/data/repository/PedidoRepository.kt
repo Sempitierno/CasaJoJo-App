@@ -1,26 +1,45 @@
 package cl.lacasajojo.app.data.repository
 
 import cl.lacasajojo.app.data.dao.PedidoDao
-import cl.lacasajojo.app.data.dao.ProductoDao
 import cl.lacasajojo.app.data.entity.CategoriaProducto
-import cl.lacasajojo.app.data.entity.DetallePedidoEntity
 import cl.lacasajojo.app.data.entity.EstadoPedido
 import cl.lacasajojo.app.data.entity.PedidoConDetalle
 import cl.lacasajojo.app.data.entity.PedidoEntity
+import cl.lacasajojo.app.data.remote.ApiResultado
+import cl.lacasajojo.app.data.remote.CasaJoJoApi
+import cl.lacasajojo.app.data.remote.aConDetalle
+import cl.lacasajojo.app.data.remote.dto.CrearPedidoRequest
+import cl.lacasajojo.app.data.remote.dto.EstadoRequest
+import cl.lacasajojo.app.data.remote.dto.FotoRequest
+import cl.lacasajojo.app.data.remote.dto.PedidoDto
+import cl.lacasajojo.app.data.remote.llamarApi
+import cl.lacasajojo.app.data.remote.mensajeError
+import cl.lacasajojo.app.util.ErroresPedido
 import cl.lacasajojo.app.util.Validaciones
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 
-/** Creación y consulta de pedidos (comandas) y cambios de estado. */
+/**
+ * Pedidos (comandas). Fuente de verdad: ms-pedidos. Room es el caché local.
+ *
+ * Las listas se refrescan cada [INTERVALO_MS] mientras la pantalla está abierta: así el administrador
+ * ve llegar los pedidos nuevos y el cliente ve el cambio de estado (y recibe la notificación).
+ */
 class PedidoRepository(
     private val pedidoDao: PedidoDao,
-    private val productoDao: ProductoDao,
+    private val api: CasaJoJoApi,
     private val reloj: () -> Long = { System.currentTimeMillis() }
 ) {
 
-    /** Todos los pedidos (administrador). */
-    fun observarTodos(): Flow<List<PedidoConDetalle>> = pedidoDao.observarTodos()
+    private val _errorSincronizacion = MutableStateFlow<String?>(null)
+    val errorSincronizacion: StateFlow<String?> = _errorSincronizacion.asStateFlow()
+
+    /** Todos los pedidos (personal). */
+    fun observarTodos(): Flow<List<PedidoConDetalle>> =
+        cacheConRefresco(pedidoDao.observarTodos(), INTERVALO_MS) { refrescar(clienteId = null) }
 
     /** Foto de perfil de cada cliente que tiene una: id del cliente -> nombre del archivo. */
     fun observarFotosClientes(): Flow<Map<Long, String>> =
@@ -28,114 +47,97 @@ class PedidoRepository(
 
     /** Solo los pedidos del cliente indicado. */
     fun observarDeCliente(clienteId: Long): Flow<List<PedidoConDetalle>> =
-        pedidoDao.observarDeCliente(clienteId)
+        cacheConRefresco(pedidoDao.observarDeCliente(clienteId), INTERVALO_MS) { refrescar(clienteId) }
 
     /** Un pedido, únicamente si pertenece al cliente indicado. */
     fun observarUnoDeCliente(pedidoId: String, clienteId: Long): Flow<PedidoConDetalle?> =
-        pedidoDao.observarUnoDeCliente(pedidoId, clienteId)
+        cacheConRefresco(pedidoDao.observarUnoDeCliente(pedidoId, clienteId), INTERVALO_MS) { refrescar(clienteId) }
 
     suspend fun obtener(pedidoId: String): PedidoConDetalle? = pedidoDao.obtenerPorId(pedidoId)
 
+    /** Pedidos con cambio de estado sin notificar. Se refresca para detectar cambios hechos en cocina. */
     fun observarPendientesDeNotificar(clienteId: Long): Flow<List<PedidoEntity>> =
-        pedidoDao.observarPendientesDeNotificar(clienteId)
-
-    suspend fun marcarNotificado(pedidoId: String, estado: EstadoPedido) {
-        pedidoDao.marcarEstadoNotificado(pedidoId, estado)
-    }
-
-    /** Cambia el estado de un pedido (administrador). Devuelve true si se guardó. */
-    suspend fun cambiarEstado(pedidoId: String, nuevoEstado: EstadoPedido): Boolean {
-        return try {
-            pedidoDao.actualizarEstado(pedidoId, nuevoEstado, reloj()) > 0
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            false
-        }
-    }
-
-    /** Asocia la foto tomada por el administrador a un pedido. Devuelve true si se guardó. */
-    suspend fun asignarFoto(pedidoId: String, nombreArchivo: String): Boolean {
-        return try {
-            pedidoDao.actualizarFoto(pedidoId, nombreArchivo, reloj()) > 0
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            false
-        }
-    }
+        cacheConRefresco(pedidoDao.observarPendientesDeNotificar(clienteId), INTERVALO_MS) { refrescar(clienteId) }
 
     /**
-     * Valida y guarda un pedido nuevo en estado "Recibido".
-     *
-     * - Vuelve a leer los productos desde la base de datos: usa los precios vigentes y rechaza productos
-     *   que ya no estén publicados o disponibles.
-     * - Guarda nombre y precio de cada producto en el detalle (copia histórica).
-     * - El total se calcula sumando los precios.
-     * - Si ya existe un pedido con el mismo id (pulsación repetida), no lo duplica.
+     * Trae los pedidos del servidor y reemplaza el caché. El servidor filtra según el token:
+     * un cliente recibe solo los suyos. [clienteId] indica qué parte del caché se reemplaza.
+     */
+    suspend fun refrescar(clienteId: Long?): Boolean {
+        val r = llamarApi { api.listarPedidos() }
+        _errorSincronizacion.value = r.mensajeError()
+        if (r !is ApiResultado.Exito) return false
+        pedidoDao.reemplazar(r.datos.orEmpty().map { it.aConDetalle() }, clienteId)
+        return true
+    }
+
+    suspend fun marcarNotificado(pedidoId: String, estado: EstadoPedido) {
+        // Primero local (para no repetir la notificación aunque no haya red) y luego el servidor.
+        pedidoDao.marcarEstadoNotificado(pedidoId, estado)
+        llamarApi { api.marcarNotificado(pedidoId, EstadoRequest(estado.name)) }
+    }
+
+    /** Cambia el estado de un pedido (personal). Devuelve true si el servidor lo aceptó. */
+    suspend fun cambiarEstado(pedidoId: String, nuevoEstado: EstadoPedido): Boolean =
+        guardarRespuesta(llamarApi { api.cambiarEstado(pedidoId, EstadoRequest(nuevoEstado.name)) })
+
+    /** Asocia la foto tomada en cocina a un pedido. Devuelve true si se guardó. */
+    suspend fun asignarFoto(pedidoId: String, nombreArchivo: String): Boolean =
+        guardarRespuesta(llamarApi { api.asignarFotoPedido(pedidoId, FotoRequest(nombreArchivo)) })
+
+    /**
+     * Valida en el teléfono y envía el pedido a ms-pedidos, que vuelve a validar, usa los precios
+     * vigentes, rechaza productos agotados y calcula el total. Si el id ya existía (doble toque),
+     * el servidor devuelve el mismo pedido sin duplicarlo.
      */
     suspend fun crearPedido(solicitud: SolicitudPedido): PedidoResultado {
-        val ahora = reloj()
         val errores = Validaciones.validarPedido(
             hayPlatoDeFondo = solicitud.seleccion.containsKey(CategoriaProducto.PLATO_FONDO),
             horaRetiroMillis = solicitud.horaRetiroMillis,
-            ahoraMillis = ahora,
+            ahoraMillis = reloj(),
             especificaciones = solicitud.especificaciones
         )
         if (errores.hayErrores) {
             return PedidoResultado.Invalido(errores)
         }
 
-        try {
-            val productos = productoDao.obtenerPorIds(solicitud.seleccion.values.toList())
-            val productosPorId = productos.associateBy { it.id }
-
-            val detalles = mutableListOf<DetallePedidoEntity>()
-            for ((categoria, productoId) in solicitud.seleccion) {
-                val producto = productosPorId[productoId]
-                if (producto == null ||
-                    producto.categoria != categoria ||
-                    !producto.publicado ||
-                    !producto.disponible
-                ) {
-                    val nombre = producto?.nombre ?: "seleccionado"
-                    return PedidoResultado.Rechazado(
-                        "El producto $nombre ya no está disponible. Revisa tu selección e inténtalo de nuevo."
-                    )
-                }
-                detalles.add(
-                    DetallePedidoEntity(
-                        pedidoId = solicitud.idPedido,
-                        categoria = categoria,
-                        productoId = producto.id,
-                        nombreProducto = producto.nombre,
-                        precioUnitario = producto.precio
-                    )
-                )
+        val cuerpo = CrearPedidoRequest(
+            id = solicitud.idPedido,
+            seleccion = solicitud.seleccion.mapKeys { it.key.name },
+            especificaciones = solicitud.especificaciones.trim(),
+            horaRetiro = solicitud.horaRetiroMillis
+        )
+        return when (val r = llamarApi { api.crearPedido(cuerpo) }) {
+            is ApiResultado.Exito -> {
+                val pedido = r.datos.aConDetalle()
+                pedidoDao.guardarConDetalle(pedido.pedido, pedido.detalles)
+                PedidoResultado.Exito(pedido.pedido.id, pedido.pedido.total)
             }
-
-            val detallesOrdenados = detalles.sortedBy { it.categoria.ordinal }
-            val total = detallesOrdenados.sumOf { it.precioUnitario }
-            val pedido = PedidoEntity(
-                id = solicitud.idPedido,
-                clienteId = solicitud.cliente.id,
-                clienteNombre = solicitud.cliente.nombreCompleto,
-                clienteCorreo = solicitud.cliente.correo,
-                creadoEn = ahora,
-                horaRetiro = solicitud.horaRetiroMillis,
-                especificaciones = solicitud.especificaciones.trim(),
-                total = total,
-                estado = EstadoPedido.RECIBIDO,
-                estadoNotificado = EstadoPedido.RECIBIDO,
-                actualizadoEn = ahora
-            )
-            // Si el id ya existía (pulsación repetida) devuelve false y no se duplica; el resultado es el mismo.
-            pedidoDao.insertarPedidoCompleto(pedido, detallesOrdenados)
-            return PedidoResultado.Exito(pedido.id, total)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            return PedidoResultado.Rechazado("No se pudo guardar el pedido. Intenta nuevamente.")
+            is ApiResultado.ErrorHttp ->
+                if (r.codigo == 400 && r.errores.isNotEmpty()) {
+                    PedidoResultado.Invalido(
+                        ErroresPedido(
+                            platoDeFondo = r.errores["platoDeFondo"],
+                            horaRetiro = r.errores["horaRetiro"],
+                            especificaciones = r.errores["especificaciones"]
+                        )
+                    )
+                } else {
+                    // 409: producto agotado o despublicado. El mensaje del servidor dice cuál.
+                    PedidoResultado.Rechazado(r.mensaje)
+                }
+            ApiResultado.SinConexion -> PedidoResultado.Rechazado(r.mensajeError()!!)
         }
+    }
+
+    private suspend fun guardarRespuesta(r: ApiResultado<PedidoDto>): Boolean {
+        if (r !is ApiResultado.Exito) return false
+        val pedido = r.datos.aConDetalle()
+        pedidoDao.guardarConDetalle(pedido.pedido, pedido.detalles)
+        return true
+    }
+
+    companion object {
+        const val INTERVALO_MS = 15_000L
     }
 }

@@ -22,6 +22,9 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // URL del gateway de los microservicios. 10.0.2.2 = "localhost" del PC visto desde el emulador.
+        // Celular físico: http://IP-DE-TU-PC:8080/ (y agregar esa IP en res/xml/network_security_config.xml).
+        buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8080/\"")
     }
 
     buildTypes {
@@ -45,6 +48,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
@@ -88,6 +92,11 @@ tasks.register<JacocoReport>("jacocoTestReport") {
 }
 
 dependencies {
+    // Red: microservicios propios (Retrofit + Gson + log de peticiones)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.gson)
+    implementation(libs.okhttp.logging)
+
     // AndroidX base
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

@@ -16,12 +16,13 @@ import cl.lacasajojo.app.data.entity.ProductoEntity
 import cl.lacasajojo.app.data.entity.UsuarioEntity
 
 /**
- * Base de datos local (Room sobre SQLite). Todos los datos viven solo en el dispositivo.
+ * Base de datos local (Room sobre SQLite).
  *
- * Estrategia de inicio: una única instancia (singleton) creada la primera vez que se necesita.
- * La versión actual es 3 (v2: fotos de perfil y de pedido; v3: foto del plato). Cuando el esquema cambie, se debe subir [version]
- * y agregar una Migration en [obtener]. Se evita fallbackToDestructiveMigration() a propósito, para no borrar
- * pedidos de forma silenciosa. El esquema se exporta a app/schemas para apoyar las migraciones.
+ * Desde la versión 4 funciona como CACHÉ de los microservicios: la fuente de verdad de usuarios, menú
+ * y pedidos es el backend, y Room guarda la última copia para mostrarla al instante y sin conexión.
+ * Por eso, al pasar de la v3 a la v4 (se quitó la clave foránea pedidos -> usuarios) se usa
+ * fallbackToDestructiveMigration(): el caché se borra y se vuelve a llenar desde el servidor.
+ * Las migraciones 1->2 y 2->3 se conservan como historial del proyecto.
  */
 @Database(
     entities = [
@@ -30,7 +31,7 @@ import cl.lacasajojo.app.data.entity.UsuarioEntity
         PedidoEntity::class,
         DetallePedidoEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -69,7 +70,9 @@ abstract class AppDatabase : RoomDatabase() {
                     contexto.applicationContext,
                     AppDatabase::class.java,
                     NOMBRE_ARCHIVO
-                ).addMigrations(MIGRACION_1_2, MIGRACION_2_3).build().also { instancia = it }
+                ).addMigrations(MIGRACION_1_2, MIGRACION_2_3)
+                    .fallbackToDestructiveMigration()
+                    .build().also { instancia = it }
             }
         }
     }

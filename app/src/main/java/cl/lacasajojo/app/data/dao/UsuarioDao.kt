@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Upsert
 import cl.lacasajojo.app.data.entity.PerfilUsuario
 import cl.lacasajojo.app.data.entity.Rol
 import cl.lacasajojo.app.data.entity.UsuarioEntity
@@ -32,18 +33,6 @@ interface UsuarioDao {
     @Query("UPDATE usuarios SET fotoPerfil = :foto WHERE id = :id")
     suspend fun actualizarFotoPerfil(id: Long, foto: String?): Int
 
-    @Query("UPDATE usuarios SET claveHash = :nuevoHash WHERE id = :id")
-    suspend fun actualizarClave(id: Long, nuevoHash: String): Int
-
-    @Query("UPDATE usuarios SET nombreCompleto = :nombre, correo = :correo WHERE id = :id")
-    suspend fun actualizarDatos(id: Long, nombre: String, correo: String): Int
-
-    @Query("UPDATE usuarios SET rol = :rol WHERE id = :id")
-    suspend fun actualizarRol(id: Long, rol: Rol): Int
-
-    @Query("DELETE FROM usuarios WHERE id = :id")
-    suspend fun eliminarPorId(id: Long): Int
-
     @Query("SELECT COUNT(*) FROM usuarios")
     suspend fun contar(): Int
 
@@ -55,4 +44,18 @@ interface UsuarioDao {
 
     @Query("SELECT * FROM usuarios ORDER BY id DESC")
     suspend fun obtenerUsuarios(): List<UsuarioEntity>
+
+    /** Guarda en el caché el usuario que devolvió el servidor al iniciar sesión. */
+    @Upsert
+    suspend fun guardar(usuario: UsuarioEntity)
+
+    /** Actualiza en el caché el nombre y correo que confirmó el servidor. */
+    @Query("UPDATE usuarios SET nombreCompleto = :nombre, correo = :correo WHERE id = :id")
+    suspend fun actualizarDatos(id: Long, nombre: String, correo: String): Int
+
+    @Query("UPDATE usuarios SET rol = :rol WHERE id = :id")
+    suspend fun actualizarRol(id: Long, rol: Rol): Int
+
+    @Query("DELETE FROM usuarios WHERE id = :id")
+    suspend fun eliminarPorId(id: Long): Int
 }

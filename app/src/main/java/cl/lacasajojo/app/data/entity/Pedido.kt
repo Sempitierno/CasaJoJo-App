@@ -12,21 +12,15 @@ import androidx.room.Relation
  *
  * - [id]: identificador único (UUID) generado al abrir la pantalla de pedido; sirve además para
  *   evitar pedidos duplicados si se pulsa varias veces "Confirmar" (la inserción ignora IDs repetidos).
- * - [clienteId]: referencia al cliente que creó el pedido. [clienteNombre] y [clienteCorreo] son una
+ * - [clienteId]: id del cliente en ms-usuarios. [clienteNombre] y [clienteCorreo] son una
  *   copia (snapshot) para que la comanda conserve los datos tal como se registraron.
  * - [horaRetiro] y [creadoEn]: instantes en milisegundos desde epoch.
  * - [estadoNotificado]: último estado del que se avisó al cliente mediante notificación local.
  */
 @Entity(
     tableName = "pedidos",
-    foreignKeys = [
-        ForeignKey(
-            entity = UsuarioEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["clienteId"],
-            onDelete = ForeignKey.RESTRICT
-        )
-    ],
+    // Sin clave foránea a usuarios: ahora los usuarios viven en ms-usuarios y el caché local del
+    // administrador guarda pedidos de clientes que no están en la tabla usuarios de este teléfono.
     indices = [Index(value = ["clienteId"]), Index(value = ["estado"])]
 )
 data class PedidoEntity(

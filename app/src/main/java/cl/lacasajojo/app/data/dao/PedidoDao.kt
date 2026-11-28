@@ -7,6 +7,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import androidx.room.Upsert
 import cl.lacasajojo.app.data.entity.DetallePedidoEntity
 import cl.lacasajojo.app.data.entity.EstadoPedido
 import cl.lacasajojo.app.data.entity.FotoCliente
@@ -79,4 +80,42 @@ abstract class PedidoDao {
 
     @Delete
     abstract suspend fun eliminar(pedido: PedidoEntity)
+
+    // ---------- Caché del backend ----------
+
+    @Upsert
+    abstract suspend fun guardarPedido(pedido: PedidoEntity)
+
+    @Upsert
+    abstract suspend fun guardarDetalles(detalles: List<DetallePedidoEntity>)
+
+    @Query("DELETE FROM detalles_pedido WHERE pedidoId = :pedidoId")
+    abstract suspend fun eliminarDetallesDe(pedidoId: String)
+
+    @Query("DELETE FROM pedidos")
+    abstract suspend fun eliminarTodos()
+
+    @Query("DELETE FROM pedidos WHERE clienteId = :clienteId")
+    abstract suspend fun eliminarDeCliente(clienteId: Long)
+
+    /** Guarda (o actualiza) un pedido que llegó del servidor junto con sus líneas. */
+    @Transaction
+    open suspend fun guardarConDetalle(pedido: PedidoEntity, detalles: List<DetallePedidoEntity>) {
+        guardarPedido(pedido)
+        eliminarDetallesDe(pedido.id)
+        guardarDetalles(detalles)
+    }
+
+    /**
+     * Reemplaza el caché por lo que devolvió el servidor. [clienteId] null = todos los pedidos
+     * (personal); con valor = solo los de ese cliente. Los detalles se borran solos (CASCADE).
+     */
+    @Transaction
+    open suspend fun reemplazar(pedidos: List<PedidoConDetalle>, clienteId: Long?) {
+        if (clienteId == null) eliminarTodos() else eliminarDeCliente(clienteId)
+        for (p in pedidos) {
+            guardarPedido(p.pedido)
+            guardarDetalles(p.detalles)
+        }
+    }
 }

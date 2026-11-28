@@ -4,7 +4,9 @@ import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
+import androidx.room.Upsert
 import cl.lacasajojo.app.data.entity.ProductoEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -48,4 +50,20 @@ interface ProductoDao {
 
     @Query("SELECT COUNT(*) FROM productos")
     suspend fun contar(): Int
+
+    // ---------- Caché del backend ----------
+
+    /** Inserta o actualiza un producto que llegó del servidor (mismo id que en ms-productos). */
+    @Upsert
+    suspend fun guardar(producto: ProductoEntity)
+
+    @Query("DELETE FROM productos")
+    suspend fun eliminarTodos()
+
+    /** Reemplaza el caché completo por la lista que devolvió el servidor, en una sola transacción. */
+    @Transaction
+    suspend fun reemplazarTodos(productos: List<ProductoEntity>) {
+        eliminarTodos()
+        insertarTodos(productos)
+    }
 }

@@ -1,8 +1,12 @@
+import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.android.junit5)
+    jacoco
 }
 
 android {
@@ -55,6 +59,34 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+// ---------- Cobertura de código (JaCoCo): solo la capa viewmodel ----------
+jacoco { toolVersion = "0.8.12" }
+
+tasks.withType<Test>().configureEach {
+    extensions.configure<JacocoTaskExtension> {
+        isIncludeNoLocationClasses = true
+        excludes = listOf("jdk.internal.*")
+    }
+}
+
+tasks.register<JacocoReport>("jacocoTestReport") {
+    dependsOn("testDebugUnitTest")
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+    }
+    classDirectories.setFrom(
+        fileTree(layout.buildDirectory.dir("tmp/kotlin-classes/debug")) {
+            include("cl/lacasajojo/app/viewmodel/**")
+            exclude("**/ViewModelFactories*")
+        }
+    )
+    sourceDirectories.setFrom("src/main/java")
+    executionData.setFrom(
+        fileTree(layout.buildDirectory) { include("jacoco/testDebugUnitTest.exec") }
+    )
+}
+
 dependencies {
     // AndroidX base
     implementation(libs.androidx.core.ktx)
@@ -85,6 +117,11 @@ dependencies {
     // Pruebas unitarias (JVM): ./gradlew test
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.junit.jupiter)            // JUnit 5: @Test, Assertions, extensiones
+    testRuntimeOnly(libs.junit.vintage)               // mantiene vivos los 7 tests viejos de JUnit 4
+    testRuntimeOnly(libs.junit.platform.launcher)     // motor que ejecuta JUnit 5 en Gradle
+    testImplementation(libs.mockk)                    // repositorios falsos
+    testImplementation(libs.turbine)                  // probar Flow / canales de mensajes
 
     // Pruebas instrumentadas (requieren emulador o teléfono): ./gradlew connectedDebugAndroidTest
     androidTestImplementation(libs.androidx.test.ext.junit)
